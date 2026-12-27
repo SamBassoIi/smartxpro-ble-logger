@@ -254,12 +254,13 @@
     <section class="card">
       <h2>1. Conexão Bluetooth LE</h2>
       <div class="row">
-        <button id="connectBtn" class="primary">Conectar ao Gimbal</button>
+        <button id="connectBtn" class="primary">Conectar SMART_Xpro</button>
+        <button id="connectAllBtn" type="button">Mostrar todos</button>
         <button id="disconnectBtn" disabled>Desconectar</button>
         <input id="customUuid" type="text" class="grow mono" placeholder="Opcional: Service UUID extra (ex: 00001234-0000-1000-8000-00805f9b34fb)" />
       </div>
       <div class="hint">
-        Dica: deixe o app oficial fechado antes de conectar. O Chrome só permite uma lista de serviços em <code>optionalServices</code>; se descobrir um UUID novo no nRF Connect, cole acima e reconecte.
+        Importante: se <strong>SMART_Xpro</strong> já estiver conectado nas configurações de Bluetooth do celular, ele para de aparecer na busca BLE. Desconecte-o lá (não precisa desparear, só desconectar) e feche o app oficial antes de clicar em <strong>Conectar SMART_Xpro</strong>.
       </div>
       <div class="stats">
         <span>Dispositivo: <strong id="devName">—</strong></span>
@@ -363,10 +364,12 @@
         box.textContent = 'Web Bluetooth não está disponível aqui. Abra esta página no Google Chrome (Android/PC) via HTTPS ou http://localhost.';
         box.classList.remove('hidden');
         $('connectBtn').disabled = true;
+        $('connectAllBtn').disabled = true;
       } else if (!window.isSecureContext) {
         box.textContent = 'Contexto inseguro: o Web Bluetooth exige HTTPS ou http://localhost (não funciona abrindo como arquivo file://).';
         box.classList.remove('hidden');
         $('connectBtn').disabled = true;
+        $('connectAllBtn').disabled = true;
       }
     }
 
@@ -469,19 +472,33 @@
       return out;
     }
 
-    async function connect() {
+    async function connect(filtered = true) {
       const optionalServices = [...COMMON_SERVICES];
       const extra = $('customUuid').value.split(/[\s,;]+/).map(normalizeUuid).filter(Boolean);
       for (const u of extra) {
         if (!optionalServices.includes(u)) optionalServices.push(u);
       }
 
+      const requestOptions = filtered
+        ? {
+            filters: [
+              { namePrefix: 'SMART' },
+              { namePrefix: 'Smart' },
+              { namePrefix: 'smart' },
+              { namePrefix: 'AOCHUAN' },
+              { namePrefix: 'Yunteng' },
+              { namePrefix: 'AC' },
+            ],
+            optionalServices,
+          }
+        : {
+            acceptAllDevices: true,
+            optionalServices,
+          };
+
       try {
         setStatus('connecting', 'Procurando...');
-        const device = await navigator.bluetooth.requestDevice({
-          acceptAllDevices: true,
-          optionalServices,
-        });
+        const device = await navigator.bluetooth.requestDevice(requestOptions);
         state.device = device;
         $('devName').textContent = device.name || device.id;
         device.addEventListener('gattserverdisconnected', onDisconnected);
@@ -496,6 +513,7 @@
 
         setStatus('connected', 'Conectado');
         $('connectBtn').disabled = true;
+        $('connectAllBtn').disabled = true;
         $('disconnectBtn').disabled = false;
         addEntry({ dir: 'SYS', note: `Conectado a ${device.name || device.id}` });
 
@@ -595,6 +613,7 @@
         setStatus('error', 'Erro');
         addEntry({ dir: 'SYS', note: `Erro: ${err.message}` });
         $('connectBtn').disabled = false;
+        $('connectAllBtn').disabled = false;
         $('disconnectBtn').disabled = true;
       }
     }
@@ -608,6 +627,7 @@
     function onDisconnected() {
       setStatus('', 'Desconectado');
       $('connectBtn').disabled = false;
+      $('connectAllBtn').disabled = false;
       $('disconnectBtn').disabled = true;
       $('writeCharSelect').disabled = true;
       $('writeHexInput').disabled = true;
@@ -677,7 +697,8 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    $('connectBtn').addEventListener('click', connect);
+    $('connectBtn').addEventListener('click', () => connect(true));
+    $('connectAllBtn').addEventListener('click', () => connect(false));
     $('disconnectBtn').addEventListener('click', disconnect);
     $('sendWriteBtn').addEventListener('click', sendManualWrite);
 
