@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart X Pro — BLE Logger</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0f1115;
+      --card: #171a21;
+      --border: #2a2f3a;
+      --text: #eef1f6;
+      --muted: #98a2b3;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --rx: #38bdf8;
+      --tx: #a78bfa;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f5f7fb;
+        --card: #ffffff;
+        --border: #dce1ea;
+        --text: #111827;
+        --muted: #5b6472;
+        --rx: #0369a1;
+        --tx: #6d28d9;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      letter-spacing: -0.01em;
+    }
+    .subtitle {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--card);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.connected { background: var(--ok); }
+    .dot.connecting { background: var(--warn); }
+    .dot.error { background: var(--err); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    button {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.05s;
+    }
+    button:hover:not(:disabled) { border-color: var(--accent); }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+    button.danger { border-color: var(--err); color: var(--err); }
+    button.tag-btn {
+      padding: 7px 11px;
+      font-size: 0.82rem;
+      font-weight: 500;
+    }
+    button.tag-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    input[type="text"], select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.85rem;
+      font-family: inherit;
+      min-width: 0;
+    }
+    input[type="text"].mono { font-family: var(--mono); }
+    .grow { flex: 1 1 200px; }
+    .alert {
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.85rem;
+      border: 1px solid var(--warn);
+      background: rgba(245, 158, 11, 0.12);
+    }
+    .alert.err {
+      border-color: var(--err);
+      background: rgba(239, 68, 68, 0.12);
+    }
+    .hidden { display: none !important; }
+    .stats {
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-family: var(--mono);
+    }
+    .gatt-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+    }
+    .gatt-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: var(--bg);
+    }
+    .gatt-svc { font-weight: 700; color: var(--accent); margin-bottom: 4px; word-break: break-all; }
+    .gatt-chr {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 2px 0;
+      border-top: 1px dashed var(--border);
+      word-break: break-all;
+    }
+    .props { color: var(--muted); }
+    .log-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      height: 320px;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .log-line {
+      padding: 4px 6px;
+      border-radius: 5px;
+      border-left: 3px solid var(--border);
+      word-break: break-word;
+    }
+    .log-line.RX { border-left-color: var(--rx); background: rgba(56, 189, 248, 0.06); }
+    .log-line.TX { border-left-color: var(--tx); background: rgba(167, 139, 250, 0.06); }
+    .log-line.SYS { border-left-color: var(--muted); }
+    .log-meta { color: var(--muted); margin-right: 6px; }
+    .log-tag {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      font-size: 0.72rem;
+      margin-right: 6px;
+    }
+    .log-hex { font-weight: 700; }
+    .hint { font-size: 0.78rem; color: var(--muted); }
+    label.check {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Smart X Pro — BLE Logger</h1>
+        <div class="subtitle">Captura serviços, características e bytes (rodinha de foco, zoom e botões) via Web Bluetooth.</div>
+      </div>
+      <div class="badge"><span id="statusDot" class="dot"></span><span id="statusText">Desconectado</span></div>
+    </header>
+
+    <div id="compatAlert" class="alert err hidden"></div>
+
+    <section class="card">
+      <h2>1. Conexão Bluetooth LE</h2>
+      <div class="row">
+        <button id="connectBtn" class="primary">Conectar ao Gimbal</button>
+        <button id="disconnectBtn" disabled>Desconectar</button>
+        <input id="customUuid" type="text" class="grow mono" placeholder="Opcional: Service UUID extra (ex: 00001234-0000-1000-8000-00805f9b34fb)" />
+      </div>
+      <div class="hint">
+        Dica: deixe o app oficial fechado antes de conectar. O Chrome só permite uma lista de serviços em <code>optionalServices</code>; se descobrir um UUID novo no nRF Connect, cole acima e reconecte.
+      </div>
+      <div class="stats">
+        <span>Dispositivo: <strong id="devName">—</strong></span>
+        <span>Serviços: <strong id="svcCount">0</strong></span>
+        <span>Notificações ativas: <strong id="subCount">0</strong></span>
+        <span>Pacotes: <strong id="pktCount">0</strong></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Etiqueta da Ação (marque antes de mexer no gimbal)</h2>
+      <div class="row" id="tagButtons">
+        <button type="button" class="tag-btn active" data-tag="IDLE">Parado / Idle</button>
+        <button type="button" class="tag-btn" data-tag="FOCO+">Foco +</button>
+        <button type="button" class="tag-btn" data-tag="FOCO-">Foco -</button>
+        <button type="button" class="tag-btn" data-tag="ZOOM+">Zoom +</button>
+        <button type="button" class="tag-btn" data-tag="ZOOM-">Zoom -</button>
+        <button type="button" class="tag-btn" data-tag="GRAVAR">Gravar / Foto</button>
+        <button type="button" class="tag-btn" data-tag="JOYSTICK">Joystick</button>
+        <button type="button" class="tag-btn" data-tag="MODO">Modo / Power</button>
+      </div>
+      <div class="row">
+        <input id="customTag" type="text" class="grow" placeholder="Ou digite uma etiqueta personalizada..." />
+        <button id="applyCustomTagBtn" type="button">Usar etiqueta</button>
+        <button id="markBtn" type="button">Registrar marcador</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row" style="justify-content: space-between;">
+        <h2>3. Log de Pacotes</h2>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="dedupeCheck" checked /> Ocultar repetidos iguais</label>
+          <label class="check"><input type="checkbox" id="autoScrollCheck" checked /> Rolagem automática</label>
+        </div>
+      </div>
+      <div id="logBox" class="log-box" aria-live="polite"></div>
+      <div class="row">
+        <button id="copyTxtBtn" type="button">Copiar log</button>
+        <button id="dlJsonBtn" type="button" class="primary">Baixar JSON</button>
+        <button id="dlTxtBtn" type="button">Baixar TXT</button>
+        <button id="clearLogBtn" type="button" class="danger">Limpar</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4. Serviços & Características descobertos</h2>
+      <div id="gattList" class="gatt-list">
+        <div class="hint">Conecte ao gimbal para listar os serviços GATT.</div>
+      </div>
+      <div class="row">
+        <select id="writeCharSelect" class="grow mono" disabled>
+          <option value="">Nenhuma característica gravável</option>
+        </select>
+        <input id="writeHexInput" type="text" class="grow mono" placeholder="Hex para enviar (ex: AA 55 01 00)" disabled />
+        <button id="sendWriteBtn" type="button" disabled>Enviar</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const COMMON_SERVICES = [
+      '00001800-0000-1000-8000-00805f9b34fb', // Generic Access
+      '00001801-0000-1000-8000-00805f9b34fb', // Generic Attribute
+      '0000180a-0000-1000-8000-00805f9b34fb', // Device Info
+      '0000180f-0000-1000-8000-00805f9b34fb', // Battery
+      '00001812-0000-1000-8000-00805f9b34fb', // HID
+      '0000ae00-0000-1000-8000-00805f9b34fb',
+      '0000ae30-0000-1000-8000-00805f9b34fb',
+      '0000fee0-0000-1000-8000-00805f9b34fb',
+      '0000fee7-0000-1000-8000-00805f9b34fb',
+      '0000fee9-0000-1000-8000-00805f9b34fb',
+      '0000ff00-0000-1000-8000-00805f9b34fb',
+      '0000ff12-0000-1000-8000-00805f9b34fb',
+      '0000ffe0-0000-1000-8000-00805f9b34fb',
+      '0000ffe5-0000-1000-8000-00805f9b34fb',
+      '0000fff0-0000-1000-8000-00805f9b34fb',
+      '0000ffff-0000-1000-8000-00805f9b34fb',
+      '6e400001-b5a3-f393-e0a9-e50e24dcca9e', // Nordic UART
+      '49535343-fe7d-4ae5-8fa9-9fafd205e455', // Microchip/ISSC
+      '0000abf0-0000-1000-8000-00805f9b34fb',
+      '0000f000-0000-1000-8000-00805f9b34fb',
+    ];
+
+    const state = {
+      device: null,
+      server: null,
+      tag: 'IDLE',
+      t0: null,
+      entries: [],
+      lastByChar: new Map(),
+      writableChars: new Map(),
+      discoveredGatt: [],
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function checkCompatibility() {
+      const box = $('compatAlert');
+      if (!navigator.bluetooth) {
+        box.textContent = 'Web Bluetooth não está disponível aqui. Abra esta página no Google Chrome (Android/PC) via HTTPS ou http://localhost.';
+        box.classList.remove('hidden');
+        $('connectBtn').disabled = true;
+      } else if (!window.isSecureContext) {
+        box.textContent = 'Contexto inseguro: o Web Bluetooth exige HTTPS ou http://localhost (não funciona abrindo como arquivo file://).';
+        box.classList.remove('hidden');
+        $('connectBtn').disabled = true;
+      }
+    }
+
+    function setStatus(mode, text) {
+      const dot = $('statusDot');
+      dot.className = 'dot ' + mode;
+      $('statusText').textContent = text;
+    }
+
+    function shortUuid(uuid) {
+      const m = uuid.toLowerCase().match(/^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/);
+      return m ? '0x' + m[1] : uuid;
+    }
+
+    function toHex(dataView) {
+      const bytes = [];
+      for (let i = 0; i < dataView.byteLength; i++) {
+        bytes.push(dataView.getUint8(i).toString(16).padStart(2, '0').toUpperCase());
+      }
+      return bytes.join(' ');
+    }
+
+    function toAscii(dataView) {
+      let s = '';
+      for (let i = 0; i < dataView.byteLength; i++) {
+        const b = dataView.getUint8(i);
+        s += (b >= 32 && b <= 126) ? String.fromCharCode(b) : '.';
+      }
+      return s;
+    }
+
+    function formatTime(date) {
+      return date.toTimeString().slice(0, 8) + '.' + String(date.getMilliseconds()).padStart(3, '0');
+    }
+
+    function addEntry({ dir, uuid = '', hex = '', ascii = '', len = 0, note = '' }) {
+      const now = new Date();
+      if (state.t0 === null) state.t0 = now.getTime();
+      const dt = now.getTime() - state.t0;
+
+      if ($('dedupeCheck').checked && dir === 'RX' && uuid) {
+        const prev = state.lastByChar.get(uuid);
+        if (prev && prev.hex === hex && prev.tag === state.tag) return;
+      }
+      if (dir === 'RX' && uuid) {
+        state.lastByChar.set(uuid, { hex, tag: state.tag });
+      }
+
+      const entry = {
+        time: formatTime(now),
+        ms: dt,
+        tag: state.tag,
+        dir,
+        uuid,
+        shortUuid: uuid ? shortUuid(uuid) : '',
+        len,
+        hex,
+        ascii,
+        note,
+      };
+      state.entries.push(entry);
+      $('pktCount').textContent = String(state.entries.length);
+
+      const line = document.createElement('div');
+      line.className = `log-line ${dir}`;
+      const meta = `[${entry.time} +${entry.ms}ms]`;
+      const body = hex
+        ? `<span class="log-meta">${escapeHtml(entry.shortUuid)} (${len}B)</span><span class="log-hex">${escapeHtml(hex)}</span> <span class="log-meta">| ${escapeHtml(ascii)}</span>`
+        : escapeHtml(note);
+      line.innerHTML = `<span class="log-meta">${meta}</span><span class="log-tag">${escapeHtml(entry.tag)}</span><span class="log-meta">${dir}</span>${body}`;
+      const box = $('logBox');
+      box.appendChild(line);
+      if ($('autoScrollCheck').checked) {
+        box.scrollTop = box.scrollHeight;
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function normalizeUuid(raw) {
+      const s = raw.trim().toLowerCase();
+      if (!s) return null;
+      if (/^(0x)?[0-9a-f]{4}$/.test(s)) {
+        return parseInt(s, 16);
+      }
+      return s;
+    }
+
+    function propsArray(p) {
+      const out = [];
+      if (p.read) out.push('READ');
+      if (p.write) out.push('WRITE');
+      if (p.writeWithoutResponse) out.push('WRITE_NO_RESP');
+      if (p.notify) out.push('NOTIFY');
+      if (p.indicate) out.push('INDICATE');
+      return out;
+    }
+
+    async function connect() {
+      const optionalServices = [...COMMON_SERVICES];
+      const extra = $('customUuid').value.split(/[\s,;]+/).map(normalizeUuid).filter(Boolean);
+      for (const u of extra) {
+        if (!optionalServices.includes(u)) optionalServices.push(u);
+      }
+
+      try {
+        setStatus('connecting', 'Procurando...');
+        const device = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices,
+        });
+        state.device = device;
+        $('devName').textContent = device.name || device.id;
+        device.addEventListener('gattserverdisconnected', onDisconnected);
+
+        setStatus('connecting', 'Conectando GATT...');
+        const server = await device.gatt.connect();
+        state.server = server;
+        state.t0 = Date.now();
+        state.lastByChar.clear();
+        state.writableChars.clear();
+        state.discoveredGatt = [];
+
+        setStatus('connected', 'Conectado');
+        $('connectBtn').disabled = true;
+        $('disconnectBtn').disabled = false;
+        addEntry({ dir: 'SYS', note: `Conectado a ${device.name || device.id}` });
+
+        const services = await server.getPrimaryServices();
+        $('svcCount').textContent = String(services.length);
+
+        const gattList = $('gattList');
+        gattList.innerHTML = '';
+        const writeSelect = $('writeCharSelect');
+        writeSelect.innerHTML = '';
+        let subCount = 0;
+
+        for (const svc of services) {
+          const svcEntry = { service: svc.uuid, characteristics: [] };
+          const svcDiv = document.createElement('div');
+          svcDiv.className = 'gatt-item';
+          svcDiv.innerHTML = `<div class="gatt-svc">SVC ${escapeHtml(shortUuid(svc.uuid))} (${escapeHtml(svc.uuid)})</div>`;
+
+          let chars = [];
+          try {
+            chars = await svc.getCharacteristics();
+          } catch (e) {
+            const errEl = document.createElement('div');
+            errEl.className = 'gatt-chr';
+            errEl.textContent = `Erro ao ler características: ${e.message}`;
+            svcDiv.appendChild(errEl);
+            gattList.appendChild(svcDiv);
+            continue;
+          }
+
+          for (const ch of chars) {
+            const props = propsArray(ch.properties);
+            svcEntry.characteristics.push({ uuid: ch.uuid, properties: props });
+
+            const chrDiv = document.createElement('div');
+            chrDiv.className = 'gatt-chr';
+            chrDiv.innerHTML = `<span>CHR ${escapeHtml(shortUuid(ch.uuid))}</span><span class="props">${props.join(' · ')}</span>`;
+            svcDiv.appendChild(chrDiv);
+
+            if (ch.properties.write || ch.properties.writeWithoutResponse) {
+              state.writableChars.set(ch.uuid, ch);
+              const opt = document.createElement('option');
+              opt.value = ch.uuid;
+              opt.textContent = `${shortUuid(svc.uuid)} / ${shortUuid(ch.uuid)} (${props.filter((x) => x.startsWith('WRITE')).join(',')})`;
+              writeSelect.appendChild(opt);
+            }
+
+            if (ch.properties.read) {
+              try {
+                const val = await ch.readValue();
+                if (val.byteLength > 0) {
+                  addEntry({ dir: 'RX', uuid: ch.uuid, hex: toHex(val), ascii: toAscii(val), len: val.byteLength });
+                }
+              } catch (_) {
+                // Alguns gimbals recusam leitura direta em certas características
+              }
+            }
+
+            if (ch.properties.notify || ch.properties.indicate) {
+              try {
+                await ch.startNotifications();
+                ch.addEventListener('characteristicvaluechanged', (ev) => {
+                  const dv = ev.target.value;
+                  addEntry({
+                    dir: 'RX',
+                    uuid: ch.uuid,
+                    hex: toHex(dv),
+                    ascii: toAscii(dv),
+                    len: dv.byteLength,
+                  });
+                });
+                subCount++;
+                addEntry({ dir: 'SYS', note: `Inscrito em NOTIFY: ${shortUuid(ch.uuid)}` });
+              } catch (e) {
+                addEntry({ dir: 'SYS', note: `Falha ao assinar ${shortUuid(ch.uuid)}: ${e.message}` });
+              }
+            }
+          }
+
+          state.discoveredGatt.push(svcEntry);
+          gattList.appendChild(svcDiv);
+        }
+
+        $('subCount').textContent = String(subCount);
+        const hasWrite = state.writableChars.size > 0;
+        writeSelect.disabled = !hasWrite;
+        $('writeHexInput').disabled = !hasWrite;
+        $('sendWriteBtn').disabled = !hasWrite;
+        if (!hasWrite) {
+          writeSelect.innerHTML = '<option value="">Nenhuma característica gravável</option>';
+        }
+
+        if (services.length === 0) {
+          addEntry({ dir: 'SYS', note: 'Nenhum serviço visível. Tente adicionar o UUID manualmente (via nRF Connect) e reconectar.' });
+        }
+      } catch (err) {
+        setStatus('error', 'Erro');
+        addEntry({ dir: 'SYS', note: `Erro: ${err.message}` });
+        $('connectBtn').disabled = false;
+        $('disconnectBtn').disabled = true;
+      }
+    }
+
+    function disconnect() {
+      if (state.device && state.device.gatt.connected) {
+        state.device.gatt.disconnect();
+      }
+    }
+
+    function onDisconnected() {
+      setStatus('', 'Desconectado');
+      $('connectBtn').disabled = false;
+      $('disconnectBtn').disabled = true;
+      $('writeCharSelect').disabled = true;
+      $('writeHexInput').disabled = true;
+      $('sendWriteBtn').disabled = true;
+      addEntry({ dir: 'SYS', note: 'Dispositivo desconectado.' });
+    }
+
+    async function sendManualWrite() {
+      const uuid = $('writeCharSelect').value;
+      const ch = state.writableChars.get(uuid);
+      if (!ch) return;
+
+      const clean = $('writeHexInput').value.replace(/[^0-9a-fA-F]/g, '');
+      if (!clean || clean.length % 2 !== 0) {
+        addEntry({ dir: 'SYS', note: 'Hex inválido. Use pares de caracteres, ex.: AA 55 01 00' });
+        return;
+      }
+      const arr = new Uint8Array(clean.length / 2);
+      for (let i = 0; i < arr.length; i++) {
+        arr[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+      }
+      try {
+        if (ch.properties.writeWithoutResponse) {
+          await ch.writeValueWithoutResponse(arr);
+        } else {
+          await ch.writeValueWithResponse(arr);
+        }
+        const dv = new DataView(arr.buffer);
+        addEntry({ dir: 'TX', uuid, hex: toHex(dv), ascii: toAscii(dv), len: dv.byteLength });
+      } catch (e) {
+        addEntry({ dir: 'SYS', note: `Erro ao enviar TX: ${e.message}` });
+      }
+    }
+
+    function setActiveTag(tag) {
+      state.tag = tag;
+      document.querySelectorAll('#tagButtons .tag-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tag === tag);
+      });
+      addEntry({ dir: 'SYS', note: `--- Etiqueta ativa: ${tag} ---` });
+    }
+
+    function formatTxt() {
+      const lines = [
+        `# Smart X Pro BLE Log`,
+        `# Dispositivo: ${state.device ? (state.device.name || state.device.id) : 'N/A'}`,
+        `# Total de registros: ${state.entries.length}`,
+        '',
+      ];
+      for (const e of state.entries) {
+        if (e.hex) {
+          lines.push(`[${e.time} +${e.ms}ms] [${e.tag}] ${e.dir} ${e.shortUuid} (${e.len}B): ${e.hex} | ${e.ascii}`);
+        } else {
+          lines.push(`[${e.time} +${e.ms}ms] [${e.tag}] ${e.dir} ${e.note}`);
+        }
+      }
+      return lines.join('\n');
+    }
+
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    $('connectBtn').addEventListener('click', connect);
+    $('disconnectBtn').addEventListener('click', disconnect);
+    $('sendWriteBtn').addEventListener('click', sendManualWrite);
+
+    document.querySelectorAll('#tagButtons .tag-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setActiveTag(btn.dataset.tag));
+    });
+    $('applyCustomTagBtn').addEventListener('click', () => {
+      const val = $('customTag').value.trim();
+      if (val) setActiveTag(val.toUpperCase());
+    });
+    $('markBtn').addEventListener('click', () => {
+      addEntry({ dir: 'SYS', note: `MARCADOR (${state.tag})` });
+    });
+    $('copyTxtBtn').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(formatTxt());
+        addEntry({ dir: 'SYS', note: 'Log copiado para a área de transferência.' });
+      } catch (e) {
+        addEntry({ dir: 'SYS', note: `Não foi possível copiar: ${e.message}` });
+      }
+    });
+    $('dlJsonBtn').addEventListener('click', () => {
+      const payload = {
+        device: state.device ? { name: state.device.name, id: state.device.id } : null,
+        exportedAt: new Date().toISOString(),
+        gatt: state.discoveredGatt,
+        entries: state.entries,
+      };
+      downloadFile('smartxpro-ble-log.json', JSON.stringify(payload, null, 2), 'application/json');
+    });
+    $('dlTxtBtn').addEventListener('click', () => {
+      downloadFile('smartxpro-ble-log.txt', formatTxt(), 'text/plain');
+    });
+    $('clearLogBtn').addEventListener('click', () => {
+      state.entries = [];
+      state.lastByChar.clear();
+      $('logBox').innerHTML = '';
+      $('pktCount').textContent = '0';
+    });
+
+    checkCompatibility();
+  </script>
+</body>
+</html>
